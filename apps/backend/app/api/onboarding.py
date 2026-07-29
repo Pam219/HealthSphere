@@ -8,11 +8,10 @@ router = APIRouter(prefix="/onboarding", tags=["Onboarding"])
 
 def get_supabase_client(token: str) -> Client:
     """Initialize a Supabase client scoped with the user's JWT bearer token."""
-    return create_client(
-        settings.SUPABASE_URL,
-        settings.SUPABASE_KEY,
-        options={"headers": {"Authorization": f"Bearer {token}"}}
-    )
+    client = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
+    if token:
+        client.postgrest.auth(token)
+    return client
 
 @router.get("/status", response_model=OnboardingStatusResponse)
 def check_onboarding_status(current_user: dict = Depends(get_current_user)):

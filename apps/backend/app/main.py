@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.onboarding import router as onboarding_router
+from app.api.predict import router as predict_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -26,6 +27,7 @@ app.add_middleware(
 
 # Register Routers
 app.include_router(onboarding_router, prefix=settings.API_V1_STR)
+app.include_router(predict_router, prefix=settings.API_V1_STR)
 
 @app.get("/")
 def root():

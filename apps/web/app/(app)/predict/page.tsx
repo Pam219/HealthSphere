@@ -1,29 +1,47 @@
 'use client'
 
 import { useState } from 'react'
-import { Search, Sparkles, X, Save, BookmarkCheck, Loader2 } from 'lucide-react'
-import { Card, CTA, Pill, StatusBadge, Disclaimer } from '@/components/hs/ui'
-import { ShapGraph, ConfidenceBar } from '@/components/hs/shap-graph'
-import { symptomCategories, recentPredictions } from '@/lib/mock-data'
-
-const result = recentPredictions[0]
+import { Search, Sparkles, X, Loader2, MessageSquare } from 'lucide-react'
+import { Card, CTA, Pill, Disclaimer } from '@/components/hs/ui'
+import { symptomCategories } from '@/lib/mock-data'
+import { PredictionResultView, AssessmentResponseData } from '@/components/hs/prediction-result-view'
+import { submitAssessment } from '@/lib/predict-api'
 
 export default function PredictPage() {
+  const [symptomsText, setSymptomsText] = useState('')
   const [selected, setSelected] = useState<string[]>(['Fever', 'Fatigue'])
   const [query, setQuery] = useState('')
-  const [severity, setSeverity] = useState('Moderate')
+  const [severity, setSeverity] = useState<'mild' | 'moderate' | 'severe'>('moderate')
+  const [durationDays, setDurationDays] = useState(2)
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [assessmentData, setAssessmentData] = useState<AssessmentResponseData | null>(null)
 
   const toggle = (s: string) =>
     setSelected((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
 
-  const runPrediction = () => {
+  const runPrediction = async () => {
     setLoading(true)
     setOpen(true)
-    setSaved(false)
-    setTimeout(() => setLoading(false), 1100)
+
+    try {
+      const payload = {
+        symptoms_text: symptomsText || null,
+        selected_symptoms: selected.map((name) => ({
+          name,
+          severity,
+          duration_days: durationDays,
+        })),
+        additional_notes: null,
+      }
+
+      const data = await submitAssessment(payload)
+      setAssessmentData(data)
+    } catch (err) {
+      console.error('Error running assessment:', err)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const filtered = symptomCategories
@@ -36,16 +54,32 @@ export default function PredictPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">AI Disease Predictor</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">AI Health Assessment & Disease Predictor</h1>
         <p className="mt-1 text-text-muted">
-          Select your symptoms for an explainable, confidence-scored insight.
+          Type your symptoms naturally or pick chips below for an explainable, confidence-scored clinical triage.
         </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
+          {/* Natural Language Freeform Box */}
           <Card>
-            <label className="text-sm font-medium">Search symptoms</label>
+            <div className="flex items-center gap-2 mb-2">
+              <MessageSquare className="size-4 text-sage" />
+              <label className="text-sm font-semibold">Describe your symptoms in plain text</label>
+            </div>
+            <textarea
+              value={symptomsText}
+              onChange={(e) => setSymptomsText(e.target.value)}
+              rows={3}
+              placeholder="e.g. I have had a severe throbbing headache on the right side for 2 days, accompanied by light sensitivity and mild nausea..."
+              className="w-full rounded-xl border border-border bg-subtle p-3 text-sm outline-none placeholder:text-text-light focus:border-sage transition-colors resize-none"
+            />
+          </Card>
+
+          {/* Structured Symptom Selector */}
+          <Card>
+            <label className="text-sm font-medium">Search & Select Symptom Chips</label>
             <div className="mt-2 flex h-11 items-center gap-2 rounded-xl border border-border bg-subtle px-3.5">
               <Search className="size-4 text-text-light" />
               <input
@@ -58,7 +92,7 @@ export default function PredictPage() {
 
             {selected.length > 0 && (
               <div className="mt-4">
-                <p className="mb-2 text-xs font-medium text-text-muted">Selected ({selected.length})</p>
+                <p className="mb-2 text-xs font-medium text-text-muted">Selected Symptoms ({selected.length})</p>
                 <div className="flex flex-wrap gap-2">
                   {selected.map((s) => (
                     <span
@@ -75,7 +109,7 @@ export default function PredictPage() {
               </div>
             )}
 
-            <div className="mt-5 space-y-4">
+            <div className="mt-5 space-y-4 max-h-[340px] overflow-y-auto pr-1">
               {filtered.map((c) => (
                 <div key={c.category}>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-light">
@@ -94,17 +128,18 @@ export default function PredictPage() {
           </Card>
         </div>
 
+        {/* Severity & Duration Options */}
         <div className="space-y-4">
           <Card>
-            <h3 className="font-semibold">Severity</h3>
+            <h3 className="font-semibold text-sm">Symptom Severity</h3>
             <div className="mt-3 flex flex-col gap-2">
-              {['Mild', 'Moderate', 'Severe'].map((s) => (
+              {(['mild', 'moderate', 'severe'] as const).map((s) => (
                 <button
                   key={s}
                   onClick={() => setSeverity(s)}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm transition-colors ${
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2 text-sm capitalize transition-colors ${
                     severity === s
-                      ? 'border-sage bg-sage-tint text-accent-foreground'
+                      ? 'border-sage bg-sage-tint text-accent-foreground font-medium'
                       : 'border-border bg-card text-text-muted hover:bg-subtle'
                   }`}
                 >
@@ -117,24 +152,39 @@ export default function PredictPage() {
                 </button>
               ))}
             </div>
+
+            <div className="mt-4 border-t border-border pt-3">
+              <label className="text-xs font-medium text-text-muted">Duration (Days)</label>
+              <div className="mt-1.5 flex items-center gap-3">
+                <input
+                  type="range"
+                  min="1"
+                  max="14"
+                  value={durationDays}
+                  onChange={(e) => setDurationDays(Number(e.target.value))}
+                  className="w-full accent-sage"
+                />
+                <span className="text-xs font-bold text-sage w-12">{durationDays} day{durationDays > 1 ? 's' : ''}</span>
+              </div>
+            </div>
           </Card>
 
           <Card className="bg-sage-tint/70">
             <div className="flex items-center gap-2">
               <Sparkles className="size-5 text-sage" />
-              <h3 className="font-semibold">Ready to analyze</h3>
+              <h3 className="font-semibold">Ready to Analyze</h3>
             </div>
-            <p className="mt-1 text-sm text-text-muted">
-              {selected.length} symptom{selected.length === 1 ? '' : 's'} · {severity} severity
+            <p className="mt-1 text-xs text-text-muted">
+              {selected.length} symptom{selected.length === 1 ? '' : 's'} · {severity} severity · {durationDays}d duration
             </p>
             <CTA
               onClick={runPrediction}
-              disabled={selected.length === 0}
+              disabled={selected.length === 0 && !symptomsText.trim()}
               size="lg"
               className="mt-4 w-full"
             >
               <Sparkles className="size-4" />
-              Run prediction
+              Run AI Clinical Assessment
             </CTA>
           </Card>
 
@@ -142,15 +192,15 @@ export default function PredictPage() {
         </div>
       </div>
 
-      {/* Results drawer */}
+      {/* Results Drawer */}
       {open && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="relative flex h-full w-full max-w-lg flex-col overflow-y-auto bg-background shadow-soft-lg">
+          <div className="relative flex h-full w-full max-w-xl flex-col overflow-y-auto bg-background shadow-soft-lg">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/90 px-6 py-4 backdrop-blur">
               <div>
-                <p className="text-xs text-text-muted">Prediction results</p>
-                <h3 className="font-semibold">Explainable AI Insight</h3>
+                <p className="text-xs text-text-muted">HealthSphere AI Triage</p>
+                <h3 className="font-semibold text-sm">Explainable Medical Assessment</h3>
               </div>
               <button onClick={() => setOpen(false)} aria-label="Close" className="text-text-muted hover:text-foreground">
                 <X className="size-5" />
@@ -158,65 +208,13 @@ export default function PredictPage() {
             </div>
 
             {loading ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-text-muted">
-                <Loader2 className="size-8 animate-spin text-sage" />
-                <p className="text-sm">Analyzing your symptoms...</p>
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-text-muted py-24">
+                <Loader2 className="size-9 animate-spin text-sage" />
+                <p className="text-sm font-medium">Running LangGraph Clinical Agent...</p>
+                <p className="text-xs text-text-light">Analyzing symptoms & checking emergency safety rules</p>
               </div>
             ) : (
-              <div className="space-y-5 p-6">
-                <Card className="bg-sage-tint/60">
-                  <div className="flex items-center justify-between">
-                    <StatusBadge status="low">Low risk</StatusBadge>
-                    <span className="text-sm font-medium text-sage tabular-nums">{result.confidence}% confidence</span>
-                  </div>
-                  <h4 className="mt-3 text-xl font-semibold">{result.title}</h4>
-                  <p className="text-sm text-text-muted">{result.category} condition</p>
-                </Card>
-
-                <Card>
-                  <h4 className="mb-4 font-semibold">Top Predictions</h4>
-                  <div className="space-y-4">
-                    {result.candidates.map((c) => (
-                      <ConfidenceBar key={c.name} name={c.name} value={c.confidence} />
-                    ))}
-                  </div>
-                </Card>
-
-                <Card>
-                  <h4 className="mb-1 font-semibold">Why this prediction?</h4>
-                  <p className="mb-4 text-xs text-text-muted">
-                    SHAP feature contributions — how each factor influenced the result.
-                  </p>
-                  <ShapGraph shap={result.shap} />
-                </Card>
-
-                <Card>
-                  <h4 className="mb-2 font-semibold">AI Explanation & Next Steps</h4>
-                  <p className="text-sm leading-relaxed text-text-muted">{result.summary}</p>
-                  <div className="mt-4">
-                    <Disclaimer />
-                  </div>
-                </Card>
-
-                <CTA
-                  onClick={() => setSaved(true)}
-                  variant={saved ? 'outline' : 'primary'}
-                  size="lg"
-                  className="w-full"
-                >
-                  {saved ? (
-                    <>
-                      <BookmarkCheck className="size-4" />
-                      Saved to Health History
-                    </>
-                  ) : (
-                    <>
-                      <Save className="size-4" />
-                      Save to Health History
-                    </>
-                  )}
-                </CTA>
-              </div>
+              assessmentData && <PredictionResultView data={assessmentData} onClose={() => setOpen(false)} />
             )}
           </div>
         </div>
